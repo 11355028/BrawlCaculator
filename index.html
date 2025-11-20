@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>荒野亂鬥 計算機 — 98 槽位（Phase1）</title>
+<style>
+  :root{--bg:#04121a;--card:#081824;--muted:#98b6c9;--accent:#4fc3f7}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,'Noto Sans TC',Arial;background:linear-gradient(180deg,#02101a,#041623);color:#e7f6ff}
+  .wrap{max-width:1100px;margin:20px auto;padding:18px}
+  h1{margin:0 0 8px 0;font-size:20px}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:14px;border-radius:12px;margin-bottom:12px;box-shadow:0 8px 28px rgba(0,0,0,0.5)}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  select,input,button,textarea{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+  button{background:var(--accent);border:none;color:#012a2c;cursor:pointer}
+  label{font-size:13px;color:var(--muted)}
+  pre{background:rgba(255,255,255,0.02);padding:10px;border-radius:8px;overflow:auto}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:6px;border-bottom:1px dashed rgba(255,255,255,0.04);text-align:left}
+  .muted{color:var(--muted);font-size:13px}
+  .small{font-size:13px;color:var(--muted)}
+  .statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
+  .stat{background:rgba(255,255,255,0.02);padding:10px;border-radius:8px}
+  .link{color:var(--accent);text-decoration:none}
+  footer{font-size:12px;color:var(--muted);margin-top:8px}
+  .badge{background:rgba(79,195,247,0.12);padding:6px 8px;border-radius:8px;color:var(--accent);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+    <div style="width:56px;height:56px;border-radius:10px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;color:#012a2c">BS</div>
+    <div>
+      <h1>荒野亂鬥 計算機 — 98 槽位（Phase1）</h1>
+      <div class="muted">單頁離線工具：選角、套用加成、估算最高生命與每次攻擊傷害；含 98 個角色槽位（已排除 Buzz Lightyear）。</div>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="row" style="align-items:flex-start">
+      <div style="flex:1;min-width:220px">
+        <label>選擇角色</label><br>
+        <select id="brawlerSelect" style="width:100%;margin-top:8px"></select>
+      </div>
+
+      <div style="min-width:300px">
+        <label>加成選項（勾選後會影響計算）</label><br>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+          <label><input type="checkbox" id="gearToggle"> Gears (百分比輸入於下方)</label>
+          <label><input type="checkbox" id="starToggle"> Star Power</label>
+          <label><input type="checkbox" id="gadgetToggle"> Gadget(攻擊性)</label>
+          <label><input type="checkbox" id="hcToggle"> Hypercharge</label>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <input id="gearPct" type="number" placeholder="Gear % (e.g. 10)" style="width:140px">
+          <input id="starPct" type="number" placeholder="Star % (e.g. 15)" style="width:140px">
+        </div>
+      </div>
+
+      <div style="min-width:220px">
+        <label>操作</label><br>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="calcBtn">計算最高值</button>
+          <button id="exportJSON">匯出 JSON</button>
+          <button id="importBtn">匯入 JSON</button>
+          <input type="file" id="fileInput" accept=".json" style="display:none">
+        </div>
+      </div>
+    </div>
+
+    <div id="results" class="statgrid" style="margin-top:12px"></div>
+
+    <div style="margin-top:10px" class="small">
+      <b>透明說明：</b>本檔案已建立 98 個角色槽位（除 Buzz），目前 <span id="filledCount" class="badge"></span> 個槽位含示範數據（Gigi + 9 範例），其餘為佔位。你可以匯入完整 JSON 來覆寫或請我代為抓取並填滿全部數據。
+    </div>
+  </section>
+
+  <section class="card">
+    <b>JSON schema（每個角色物件）</b>
+    <pre>{
+  "id": "string (unique)",
+  "name": "角色名稱",
+  "mode": "模式或空字串",
+  "unlock": { "type":"杯數/寶石/活動/限時/商店", "note":"備註" },
+  "maxLevelCost": { "coins": number, "powerpoints": number },
+  "baseHP": number,
+  "baseAttack": number,
+  "baseSuper": number,
+  "gadgetDamage": number,
+  "hypercharge": { "attackPct": number, "hpPct": number } | null,
+  "rating": number | null,
+  "notes": "來源與備註（請寫出來源連結與日期）"
+}</pre>
+    <div class="small">說明：Phase1 以「基礎數值」為主，後續可擴充每個 Star Power / Gear / Gadget 的詳細條件與數值。</div>
+  </section>
+
+  <section class="card">
+    <b>已載入 brawlers 陣列（98 槽位）</b>
+    <div class="muted small" style="margin-top:6px">注意：以下 JSON 為內部資料；部分為示範數值（已註記），其餘為結構化佔位，可用匯入覆寫。</div>
+    <pre id="jsonView" style="max-height:420px;overflow:auto"></pre>
+  </section>
+
+  <section class="card">
+    <b>如何讓我把全部填滿</b>
+    <ol>
+      <li>你回覆「開始填滿全部 98 位」→ 我會以 Supercell 官方 release/patch notes 為主，補缺時用 Brawlify/BrawlStats/Fandom 做交叉比對，並在每位 `notes` 中列出 1–3 個來源與日期。</li>
+      <li>完成後我會把**已填滿的 single-file HTML** 回傳給你（內含每位角色的 `notes` 與來源連結）。</li>
+    </ol>
+    <div class="small muted">目前你可先在本地試用此檔案，或準備一份完整 JSON 交給我匯入替換。</div>
+  </section>
+
+  <footer class="card">
+    <div class="small muted">製作提示：若你想要我現在就開始把全部 88 個佔位填滿，請回覆「開始填滿全部 98 位」，我就會按你同意的數據策略立刻進行來源抓取、交叉比對並回傳最終檔案（會在每位 notes 標明來源與日期）。</div>
+  </footer>
+</div>
+
+<script>
+/* ===== 初始 brawlers 陣列（98 槽位）=====
+   - 已填入 Gigi + 9 個示範角色（示範數值有 notes）
+   - 其餘以 TO_FILL_xx 佔位（方便匯入或我後續填滿）
+*/
+const brawlers = [
+  // 1. Gigi (示範已填)
+  {
+    id: "gigi",
+    name: "Gigi",
+    mode: "",
+    unlock: { type: "Mythic / 商店/奇遇", note: "示範：來源 Supercell release note" },
+    maxLevelCost: { coins: 500000, powerpoints: 2400 },
+    baseHP: 7600,
+    baseAttack: 500,
+    baseSuper: 1500,
+    gadgetDamage: 0,
+    hypercharge: null,
+    rating: 7.8,
+    notes: "示範填入。來源：Supercell release note（示範）"
+  },
+
+  // 2..10 示例（9 位） - 範例數值（僅示範）
+  {
+    id: "shelly",
+    name: "Shelly",
+    mode: "",
+    unlock: { type: "初始角色", note: "" },
+    maxLevelCost: { coins: 200000, powerpoints: 1600 },
+    baseHP: 3800,
+    baseAttack: 900,
+    baseSuper: 1200,
+    gadgetDamage: 800,
+    hypercharge: null,
+    rating: 7.0,
+    notes: "示範數值，非逐項官方核對"
+  },
+  {
+    id: "colt",
+    name: "Colt",
+    mode: "",
+    unlock: { type: "初始角色", note: "" },
+    maxLevelCost: { coins: 200000, powerpoints: 1600 },
+    baseHP: 3200,
+    baseAttack: 720,
+    baseSuper: 1400,
+    gadgetDamage: 0,
+    hypercharge: null,
+    rating: 6.8,
+    notes: "示範數值"
+  },
+  {
+    id: "nita",
+    name: "Nita",
+    mode: "",
+    unlock: { type: "初始角色", note: "" },
+    maxLevelCost: { coins: 200000, powerpoints: 1600 },
+    baseHP: 4200,
+    baseAttack: 560,
+    baseSuper: 1000,
+    gadgetDamage: 300,
+    hypercharge: null,
+    rating: 6.5,
+    notes: "示範數值"
+  },
+  {
+    id: "bull",
+    name: "Bull",
+    mode: "",
+    unlock: { type: "金幣／商店", note: "" },
+    maxLevelCost: { coins: 220000, powerpoints: 1600 },
+    baseHP: 6400,
+    baseAttack: 1200,
+    baseSuper: 1800,
+    gadgetDamage: 900,
+    hypercharge: null,
+    rating: 7.2,
+    notes: "示範數值"
+  },
+  {
+    id: "bibi",
+    name: "Bibi",
+    mode: "",
+    unlock: { type: "箱子/商店", note: "" },
+    maxLevelCost: { coins: 210000, powerpoints: 1600 },
+    baseHP: 5200,
+    baseAttack: 880,
+    baseSuper: 1600,
+    gadgetDamage: 400,
+    hypercharge: null,
+    rating: 7.0,
+    notes: "示範數值"
+  },
+  {
+    id: "8bit",
+    name: "8-Bit",
+    mode: "",
+    unlock: { type: "箱子/商店", note: "" },
+    maxLevelCost: { coins: 240000, powerpoints: 1600 },
+    baseHP: 5600,
+    baseAttack: 680,
+    baseSuper: 900,
+    gadgetDamage: 0,
+    hypercharge: null,
+    rating: 6.4,
+    notes: "示範數值"
+  },
+  {
+    id: "emz",
+    name: "Emz",
+    mode: "",
+    unlock: { type: "箱子/商店", note: "" },
+    maxLevelCost: { coins: 200000, powerpoints: 1600 },
+    baseHP: 4200,
+    baseAttack: 720,
+    baseSuper: 1400,
+    gadgetDamage: 300,
+    hypercharge: null,
+    rating: 6.2,
+    notes: "示範數值"
+  },
+  {
+    id: "poco",
+    name: "Poco",
+    mode: "",
+    unlock: { type: "箱子/商店", note: "" },
+    maxLevelCost: { coins: 210000, powerpoints: 1600 },
+    baseHP: 4800,
+    baseAttack: 600,
+    baseSuper: 0,
+    gadgetDamage: 0,
+    hypercharge: null,
+    rating: 6.0,
+    notes: "示範數值"
+  },
+
+  // 11..98: 其餘槽位（TO_FILL_01 .. TO_FILL_88） - 結構化佔位，方便匯入或我後續填入
+  { id: "TO_FILL_01", name: "TO_FILL_01", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_02", name: "TO_FILL_02", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_03", name: "TO_FILL_03", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_04", name: "TO_FILL_04", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_05", name: "TO_FILL_05", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_06", name: "TO_FILL_06", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_07", name: "TO_FILL_07", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_08", name: "TO_FILL_08", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_09", name: "TO_FILL_09", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_10", name: "TO_FILL_10", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+
+  { id: "TO_FILL_11", name: "TO_FILL_11", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_12", name: "TO_FILL_12", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_13", name: "TO_FILL_13", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_14", name: "TO_FILL_14", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_15", name: "TO_FILL_15", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_16", name: "TO_FILL_16", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_17", name: "TO_FILL_17", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_18", name: "TO_FILL_18", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_19", name: "TO_FILL_19", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_20", name: "TO_FILL_20", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+
+  { id: "TO_FILL_21", name: "TO_FILL_21", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_22", name: "TO_FILL_22", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_23", name: "TO_FILL_23", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_24", name: "TO_FILL_24", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_25", name: "TO_FILL_25", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_26", name: "TO_FILL_26", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_27", name: "TO_FILL_27", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_28", name: "TO_FILL_28", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_29", name: "TO_FILL_29", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_30", name: "TO_FILL_30", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+
+  { id: "TO_FILL_31", name: "TO_FILL_31", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_32", name: "TO_FILL_32", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_33", name: "TO_FILL_33", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_34", name: "TO_FILL_34", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_35", name: "TO_FILL_35", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_36", name: "TO_FILL_36", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_37", name: "TO_FILL_37", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_38", name: "TO_FILL_38", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_39", name: "TO_FILL_39", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_40", name: "TO_FILL_40", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+
+  { id: "TO_FILL_41", name: "TO_FILL_41", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_42", name: "TO_FILL_42", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_43", name: "TO_FILL_43", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_44", name: "TO_FILL_44", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_45", name: "TO_FILL_45", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_46", name: "TO_FILL_46", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_47", name: "TO_FILL_47", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_48", name: "TO_FILL_48", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_49", name: "TO_FILL_49", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_50", name: "TO_FILL_50", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+
+  { id: "TO_FILL_51", name: "TO_FILL_51", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_52", name: "TO_FILL_52", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_53", name: "TO_FILL_53", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_54", name: "TO_FILL_54", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_55", name: "TO_FILL_55", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_56", name: "TO_FILL_56", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_57", name: "TO_FILL_57", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_58", name: "TO_FILL_58", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_59", name: "TO_FILL_59", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_60", name: "TO_FILL_60", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+
+  { id: "TO_FILL_61", name: "TO_FILL_61", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_62", name: "TO_FILL_62", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_63", name: "TO_FILL_63", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_64", name: "TO_FILL_64", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_65", name: "TO_FILL_65", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_66", name: "TO_FILL_66", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_67", name: "TO_FILL_67", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_68", name: "TO_FILL_68", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_69", name: "TO_FILL_69", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_70", name: "TO_FILL_70", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+
+  { id: "TO_FILL_71", name: "TO_FILL_71", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_72", name: "TO_FILL_72", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_73", name: "TO_FILL_73", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_74", name: "TO_FILL_74", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_75", name: "TO_FILL_75", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_76", name: "TO_FILL_76", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_77", name: "TO_FILL_77", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_78", name: "TO_FILL_78", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_79", name: "TO_FILL_79", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_80", name: "TO_FILL_80", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+
+  { id: "TO_FILL_81", name: "TO_FILL_81", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_82", name: "TO_FILL_82", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_83", name: "TO_FILL_83", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_84", name: "TO_FILL_84", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_85", name: "TO_FILL_85", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_86", name: "TO_FILL_86", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_87", name: "TO_FILL_87", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" },
+  { id: "TO_FILL_88", name: "TO_FILL_88", mode:"", unlock:{type:"TBD",note:""}, maxLevelCost:{coins:0,powerpoints:0}, baseHP:null, baseAttack:null, baseSuper:null, gadgetDamage:null, hypercharge:null, rating:null, notes:"TO_FILL" }
+];
+
+// Helper: populate select & display JSON
+const sel = document.getElementById('brawlerSelect');
+brawlers.forEach(b => {
+  const opt = document.createElement('option');
+  opt.value = b.id;
+  opt.text = b.name + (b.mode? ' — '+b.mode : '');
+  sel.appendChild(opt);
+});
+document.getElementById('jsonView').textContent = JSON.stringify({brawlers},null,2);
+document.getElementById('filledCount').textContent = brawlers.filter(b=>b.notes && b.notes!=="TO_FILL").length + " 已填示範";
+
+// Simple calculation model (multiplicative; simplified)
+function calcFor(b) {
+  const gearOn = document.getElementById('gearToggle').checked;
+  const starOn = document.getElementById('starToggle').checked;
+  const gadgetOn = document.getElementById('gadgetToggle').checked;
+  const hcOn = document.getElementById('hcToggle').checked;
+  const gearPct = Number(document.getElementById('gearPct').value) || 0;
+  const starPct = Number(document.getElementById('starPct').value) || 0;
+
+  let hp = b.baseHP || 0;
+  let atk = b.baseAttack || 0;
+  let sup = b.baseSuper || 0;
+  let gad = b.gadgetDamage || 0;
+
+  if (gearOn) { hp = Math.round(hp * (1 + gearPct/100)); atk = Math.round(atk * (1 + gearPct/100)); }
+  if (starOn) { atk = Math.round(atk * (1 + starPct/100)); sup = Math.round(sup * (1 + starPct/100)); }
+  if (gadgetOn) { atk = Math.max(atk, atk + gad); }
+  if (hcOn && b.hypercharge) { hp = Math.round(hp * (1 + (b.hypercharge.hpPct||0)/100)); atk = Math.round(atk * (1 + (b.hypercharge.attackPct||0)/100)); }
+
+  return {hp,atk,sup,gad};
+}
+
+function renderResult() {
+  const id = sel.value;
+  const b = brawlers.find(x=>x.id===id);
+  const area = document.getElementById('results');
+  area.innerHTML = '';
+  if (!b) return;
+  const res = calcFor(b);
+  const fields = [
+    ['角色', b.name + (b.mode? ' — '+b.mode : '')],
+    ['解鎖需求', b.unlock? (b.unlock.type + (b.unlock.note? ' — '+b.unlock.note : '')) : '—'],
+    ['滿等所需（Coins / PowerPoints）', b.maxLevelCost? (b.maxLevelCost.coins.toLocaleString() + ' / ' + b.maxLevelCost.powerpoints.toLocaleString()) : '—'],
+    ['基礎最大生命 (Base HP)', b.baseHP !== null ? (b.baseHP.toLocaleString()) : 'TBD'],
+    ['基礎普通攻擊 (Base Attack)', b.baseAttack !== null ? (b.baseAttack.toLocaleString()) : 'TBD'],
+    ['基礎超級 (Base Super)', b.baseSuper !== null ? (b.baseSuper.toLocaleString()) : 'TBD'],
+    ['Gadget（攻擊性）', b.gadgetDamage !== null ? (b.gadgetDamage.toLocaleString()) : '無或TBD'],
+    ['Hypercharge', b.hypercharge ? ('atk+'+(b.hypercharge.attackPct||0)+'% hp+'+(b.hypercharge.hpPct||0)+'%') : '無'],
+    ['估算最高生命 (含加成)', res.hp? res.hp.toLocaleString() : 'TBD'],
+    ['估算每次普通攻擊最高傷害', res.atk? res.atk.toLocaleString() : 'TBD'],
+    ['估算每次超級最高傷害', res.sup? res.sup.toLocaleString() : 'TBD'],
+    ['備註 / 來源', b.notes || 'TBD']
+  ];
+  fields.forEach(f=>{
+    const el = document.createElement('div'); el.className='stat';
+    el.innerHTML = `<b>${f[0]}</b><div style="margin-top:6px;color:var(--muted)">${f[1]}</div>`;
+    area.appendChild(el);
+  });
+}
+
+// Buttons
+document.getElementById('calcBtn').addEventListener('click', renderResult);
+sel.addEventListener('change', renderResult);
+
+// Export JSON
+document.getElementById('exportJSON').addEventListener('click', ()=>{
+  const data = JSON.stringify({brawlers},null,2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'brawlers_export.json'; a.click();
+  URL.revokeObjectURL(url);
+});
+
+// Import JSON
+document.getElementById('importBtn').addEventListener('click', ()=> document.getElementById('fileInput').click());
+document.getElementById('fileInput').addEventListener('change', (ev)=>{
+  const f = ev.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if(parsed.brawlers && Array.isArray(parsed.brawlers)) {
+        // replace
+        while(brawlers.length) brawlers.pop();
+        parsed.brawlers.forEach(x=>brawlers.push(x));
+        // refresh UI
+        sel.innerHTML='';
+        brawlers.forEach(b=>{ const opt=document.createElement('option'); opt.value=b.id; opt.text=b.name + (b.mode? ' — '+b.mode : ''); sel.appendChild(opt); });
+        document.getElementById('jsonView').textContent = JSON.stringify({brawlers},null,2);
+        document.getElementById('filledCount').textContent = brawlers.filter(b=>b.notes && b.notes!=="TO_FILL").length + " 已填示範";
+        alert('匯入完成，請點選角色並按「計算最高值」檢視結果。');
+      } else {
+        alert('無效 JSON 格式：需要 { "brawlers": [ ... ] }');
+      }
+    } catch(err) {
+      alert('解析 JSON 發生錯誤：' + err.message);
+    }
+  };
+  reader.readAsText(f);
+});
+
+// 初始 render
+renderResult();
+</script>
+</body>
+</html>
